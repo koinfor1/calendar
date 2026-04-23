@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>일정 달력 관리자</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans KR', sans-serif; background-color: #f3f4f6; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .completed-text { text-decoration: line-through; color: #9ca3af; }
+    </style>
+</head>
+<body class="text-gray-800 h-screen flex flex-col overflow-hidden">
+
+    <!-- Header / Navigation -->
+    <header class="bg-white shadow-sm px-6 py-4 flex flex-col sm:flex-row justify-between items-center z-10 gap-4">
+        <div class="flex items-center gap-4">
+            <h1 class="text-2xl font-bold text-blue-600">내 일정 달력</h1>
+            <div class="bg-gray-100 rounded-lg p-1 flex">
+                <button onclick="changeView('month')" id="btn-month" class="px-4 py-1 rounded-md text-sm font-medium bg-white shadow-sm">월별</button>
+                <button onclick="changeView('week')" id="btn-week" class="px-4 py-1 rounded-md text-sm font-medium text-gray-500 hover:text-gray-700">주별</button>
+                <button onclick="changeView('day')" id="btn-day" class="px-4 py-1 rounded-md text-sm font-medium text-gray-500 hover:text-gray-700">일별</button>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-4">
+            <div class="flex items-center gap-2">
+                <button onclick="navigate(-1)" class="p-2 rounded-full hover:bg-gray-100 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                </button>
+                <h2 id="current-date-display" class="text-xl font-semibold min-w-[150px] text-center">2026년 4월</h2>
+                <button onclick="navigate(1)" class="p-2 rounded-full hover:bg-gray-100 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                </button>
+                <button onclick="goToToday()" class="ml-2 px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded-md text-sm font-medium transition">오늘</button>
+            </div>
+            <button onclick="openModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium shadow-sm transition flex items-center gap-1">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                일정 추가
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 flex overflow-hidden">
+        <!-- Calendar View Area -->
+        <div class="flex-1 overflow-auto p-4 md:p-6" id="calendar-container">
+            <!-- Rendered by JS -->
+        </div>
+
+        <!-- Sidebar (Selected Day Details) -->
+        <div class="w-full md:w-80 bg-white border-l border-gray-200 flex flex-col h-full hidden md:flex shrink-0">
+            <div class="p-4 border-b border-gray-200 bg-gray-50">
+                <h3 id="sidebar-date" class="text-lg font-bold text-gray-800">선택된 날짜</h3>
+                <p class="text-sm text-gray-500">일정을 확인하고 완료 처리하세요.</p>
+            </div>
+            <div id="sidebar-events" class="flex-1 overflow-y-auto p-4 space-y-3">
+                <!-- Selected day events will be listed here -->
+            </div>
+        </div>
+    </main>
+
+    <!-- Add Event Modal -->
+    <div id="event-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden animate-fade-in">
+            <div class="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+                <h3 class="text-lg font-bold">일정/휴일 추가</h3>
+                <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">제목</label>
+                    <input type="text" id="event-title" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="일정 내용을 입력하세요" required>
+                </div>
+                <div class="flex gap-4">
+                    <div class="flex-1">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">시작일</label>
+                        <input type="date" id="event-start" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                    </div>
+                    <div class="flex-1">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">종료일</label>
+                        <input type="date" id="event-end" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 pt-2">
+                    <input type="checkbox" id="event-holiday" class="w-4 h-4 text-red-600 rounded focus:ring-red-500">
+                    <label for="event-holiday" class="text-sm font-medium text-gray-700">이 날을 휴일로 지정하기 (빨간색 표시)</label>
+                </div>
+            </div>
+            <div class="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-end gap-3">
+                <button onclick="closeModal()" class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">취소</button>
+                <button onclick="saveEvent()" class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700">저장하기</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- State Management ---
+        let state = {
+            view: 'month', // 'month', 'week', 'day'
+            currentDate: new Date(), // Date used for navigation
+            selectedDate: new Date(), // Date clicked by user
+            events: []
+        };
+
+        const daysOfWeek = ['일', '월', '화', '수', '목', '금', '토'];
+
+        // --- Initialization ---
+        function init() {
+            loadEvents();
+            state.selectedDate = new Date();
+            render();
+            
+            // Set default dates in modal to today
+            const todayStr = formatDateToString(new Date());
+            document.getElementById('event-start').value = todayStr;
+            document.getElementById('event-end').value = todayStr;
+        }
+
+        // --- Data Persistence ---
+        function loadEvents() {
+            const stored = localStorage.getItem('my_calendar_events');
+            if (stored) {
+                try {
+                    state.events = JSON.parse(stored);
+                } catch (e) {
+                    console.error("Failed to parse events", e);
+                    state.events = [];
+                }
+            }
+        }
+
+        function saveToLocalStorage() {
+            localStorage.setItem('my_calendar_events', JSON.stringify(state.events));
+        }
+
+        // --- Date Helpers ---
+        function formatDateToString(date) {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function isDateInEventRange(dateStr, startStr, endStr) {
+            return dateStr >= startStr && dateStr <= endStr;
+        }
+
+        // --- Event Handlers ---
+        function changeView(viewType) {
+            state.view = viewType;
+            
+            // Update UI buttons
+            const btns = ['month', 'week', 'day'];
+            btns.forEach(v => {
+                const btn = document.getElementById(`btn-${v}`);
+                if (v === viewType) {
+                    btn.className = 'px-4 py-1 rounded-md text-sm font-medium bg-white shadow-sm text-gray-800';
+                } else {
+                    btn.className = 'px-4 py-1 rounded-md text-sm font-medium text-gray-500 hover:text-gray-700 hover:bg-gray-50';
+                }
+            });
+            
+            render();
+        }
+
+        function navigate(direction) {
+            const d = new Date(state.currentDate);
+            if (state.view === 'month') {
+                d.setMonth(d.getMonth() + direction);
+            } else if (state.view === 'week') {
+                d.setDate(d.getDate() + (direction * 7));
+            } else {
+                d.setDate(d.getDate() + direction);
+                state.selectedDate = new Date(d); // Sync selected date in day view
+            }
+            state.currentDate = d;
+            render();
+        }
+
+        function goToToday() {
+            state.currentDate = new Date();
+            state.selectedDate = new Date();
+            render();
+        }
+
+        function selectDate(dateStr) {
+            state.selectedDate = new Date(dateStr);
+            renderSidebar();
+            if(state.view === 'day') {
+                state.currentDate = new Date(dateStr);
+                render();
+            }
+            // Highlight selected in month/week view
+            document.querySelectorAll('.date-cell').forEach(el => el.classList.remove('ring-2', 'ring-blue-500'));
+            const clicked = document.getElementById(`cell-${dateStr}`);
+            if(clicked) clicked.classList.add('ring-2', 'ring-blue-500');
+        }
+
+        // --- Rendering ---
+        function render() {
+            updateHeaderDisplay();
+            const container = document.getElementById('calendar-container');
+            container.innerHTML = '';
+
+            if (state.view === 'month') {
+                container.appendChild(createMonthView());
+            } else if (state.view === 'week') {
+                container.appendChild(createWeekView());
+            } else if (state.view === 'day') {
+                container.appendChild(createDayView());
+            }
+
+            renderSidebar();
+        }
+
+        function updateHeaderDisplay() {
+            const d = state.currentDate;
+            const title = document.getElementById('current-date-display');
+            if (state.view === 'month') {
+                title.textContent = `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
+            } else if (state.view === 'week') {
+                const startOfWeek = new Date(d);
+                startOfWeek.setDate(d.getDate() - d.getDay());
+                const endOfWeek = new Date(startOfWeek);
+                endOfWeek.setDate(startOfWeek.getDate() + 6);
+                title.textContent = `${startOfWeek.getMonth() + 1}월 ${startOfWeek.getDate()}일 - ${endOfWeek.getMonth() + 1}월 ${endOfWeek.getDate()}일`;
+            } else {
+                title.textContent = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
+            }
+        }
+
+        // --- Month View ---
+        function createMonthView() {
+            const year = state.currentDate.getFullYear();
+            const month = state.currentDate.getMonth();
+            
+            const firstDay = new Date(year, month, 1);
+            const lastDay = new Date(year, month + 1, 0);
+            
+            const startDate = new Date(firstDay);
+            startDate.setDate(startDate.getDate() - startDate.getDay()); // Start from Sunday
+            
+            const grid = document.createElement('div');
+            grid.className = 'w-full h-full flex flex-col bg-white rounded-xl shadow-sm overflow-hidden border border-gray-200';
+            
+            // Header
+            const headerRow = document.createElement('div');
+            headerRow.className = 'grid grid-cols-7 border-b border-gray-200 bg-gray-50';
+            daysOfWeek.forEach((day, index) => {
+                const cell = document.createElement('div');
+                cell.className = `py-2 text-center text-sm font-medium ${index === 0 ? 'text-red-500' : index === 6 ? 'text-blue-500' : 'text-gray-500'}`;
+                cell.textContent = day;
+                headerRow.appendChild(cell);
+            });
+            grid.appendChild(headerRow);
+
+            // Days Grid
+            const daysContainer = document.createElement('div');
+            daysContainer.className = 'flex-1 grid grid-cols-7 grid-rows-5 md:grid-rows-6 auto-rows-fr';
+            
+            let currentLoopDate = new Date(startDate);
+            const todayStr = formatDateToString(new Date());
+            const selectedStr = formatDateToString(state.selectedDate);
+
+            for (let i = 0; i < 42; i++) {
+                const dateStr = formatDateToString(currentLoopDate);
+                const isCurrentMonth = currentLoopDate.getMonth() === month;
+                const isToday = dateStr === todayStr;
+                const isSelected = dateStr === selectedStr;
+                
+                const cell = document.createElement('div');
+                cell.id = `cell-${dateStr}`;
+                cell.className = `date-cell border-b border-r border-gray-100 p-1 md:p-2 cursor-pointer transition flex flex-col relative overflow-hidden ${!isCurrentMonth ? 'bg-gray-50 text-gray-400' : 'bg-white hover:bg-gray-50'} ${isSelected ? 'ring-2 ring-blue-500 ring-inset' : ''}`;
+                cell.onclick = () => selectDate(dateStr);
+
+                // Check holidays for this day
+                const dayEvents = state.events.filter(e => isDateInEventRange(dateStr, e.start, e.end));
+                const isHoliday = dayEvents.some(e => e.isHoliday) || currentLoopDate.getDay() === 0; // User holiday or Sunday
+
+                const topRow = document.createElement('div');
+                topRow.className = 'flex justify-between items-start mb-1';
+                
+                const dayNum = document.createElement('span');
+                dayNum.className = `text-sm font-medium w-7 h-7 flex items-center justify-center rounded-full ${isToday ? 'bg-blue-600 text-white' : isHoliday ? 'text-red-500' : currentLoopDate.getDay()===6 ? 'text-blue-500' : 'text-gray-700'}`;
+                dayNum.textContent = currentLoopDate.getDate();
+                
+                topRow.appendChild(dayNum);
+                cell.appendChild(topRow);
+
+                // Events
+                const eventList = document.createElement('div');
+                eventList.className = 'flex flex-col gap-1 overflow-y-auto hide-scrollbar flex-1';
+                
+                // Sort events: holidays first, then multi-day, then single day
+                dayEvents.sort((a, b) => (b.isHoliday ? 1 : 0) - (a.isHoliday ? 1 : 0));
+
+                dayEvents.forEach(ev => {
+                    const el = document.createElement('div');
+                    const isStart = ev.start === dateStr;
+                    const isEnd = ev.end === dateStr;
+                    
+                    if (ev.isHoliday) {
+                        el.className = 'text-xs text-red-600 font-medium truncate px-1';
+                        el.textContent = `휴 ${ev.title}`;
+                    } else {
+                        el.className = `text-xs px-1.5 py-0.5 rounded truncate text-white ${ev.completed ? 'bg-gray-400 completed-text' : 'bg-blue-500'} ${!isStart ? 'rounded-l-none ml-[-4px]' : ''} ${!isEnd ? 'rounded-r-none mr-[-4px]' : ''}`;
+                        el.textContent = ev.title;
+                    }
+                    eventList.appendChild(el);
+                });
+                
+                cell.appendChild(eventList);
+                daysContainer.appendChild(cell);
+                
+                currentLoopDate.setDate(currentLoopDate.getDate() + 1);
+            }
+            grid.appendChild(daysContainer);
+            return grid;
+        }
+
+        // --- Week View ---
+        function createWeekView() {
+            const grid = document.createElement('div');
+            grid.className = 'w-full h-full flex flex-col bg-white rounded-xl shadow-sm border border-gray-200';
+            
+            const d = new Date(state.currentDate);
+            d.setDate(d.getDate() - d.getDay()); // Start of week (Sunday)
+            
+            const headerRow = document.createElement('div');
+            headerRow.className = 'grid grid-cols-7 border-b border-gray-200 bg-gray-50';
+            
+            const bodyRow = document.createElement('div');
+            bodyRow.className = 'grid grid-cols-7 flex-1 overflow-y-auto';
+
+            const todayStr = formatDateToString(new Date());
+
+            for (let i = 0; i < 7; i++) {
+                const dateStr = formatDateToString(d);
+                const isToday = dateStr === todayStr;
+                
+                // Header Cell
+                const th = document.createElement('div');
+                th.className = 'py-3 text-center border-r border-gray-100';
+                th.innerHTML = `<div class="text-xs font-medium text-gray-500 mb-1">${daysOfWeek[i]}</div>
+                                <div class="text-lg font-bold ${isToday ? 'text-blue-600' : (i===0 ? 'text-red-500' : 'text-gray-800')}">${d.getDate()}</div>`;
+                headerRow.appendChild(th);
+
+                // Body Cell
+                const td = document.createElement('div');
+                td.className = 'border-r border-gray-100 p-2 min-h-[200px] cursor-pointer hover:bg-gray-50';
+                td.onclick = () => selectDate(dateStr);
+
+                const dayEvents = state.events.filter(e => isDateInEventRange(dateStr, e.start, e.end));
+                
+                dayEvents.forEach(ev => {
+                    const el = document.createElement('div');
+                    if (ev.isHoliday) {
+                        el.className = 'mb-2 p-2 bg-red-50 text-red-700 border border-red-200 rounded text-sm font-medium';
+                        el.textContent = `[휴일] ${ev.title}`;
+                    } else {
+                        el.className = `mb-2 p-2 rounded text-sm text-white ${ev.completed ? 'bg-gray-400 completed-text' : 'bg-blue-500'}`;
+                        el.innerHTML = `<div class="font-medium truncate">${ev.title}</div>
+                                        ${ev.start !== ev.end ? `<div class="text-[10px] opacity-80 mt-1">연속 일정</div>` : ''}`;
+                    }
+                    td.appendChild(el);
+                });
+
+                bodyRow.appendChild(td);
+                d.setDate(d.getDate() + 1);
+            }
+
+            grid.appendChild(headerRow);
+            grid.appendChild(bodyRow);
+            return grid;
+        }
+
+        // --- Day View ---
+        function createDayView() {
+            const container = document.createElement('div');
+            container.className = 'w-full h-full bg-white rounded-xl shadow-sm border border-gray-200 p-6 overflow-y-auto max-w-3xl mx-auto';
+            
+            const dateStr = formatDateToString(state.currentDate);
+            const dayEvents = state.events.filter(e => isDateInEventRange(dateStr, e.start, e.end));
+            
+            const header = document.createElement('h2');
+            header.className = 'text-2xl font-bold text-gray-800 border-b pb-4 mb-6 flex items-center gap-3';
+            header.innerHTML = `
+                ${state.currentDate.getFullYear()}년 ${state.currentDate.getMonth() + 1}월 ${state.currentDate.getDate()}일 
+                <span class="text-lg font-medium text-gray-500">(${daysOfWeek[state.currentDate.getDay()]})</span>
+            `;
+            container.appendChild(header);
+
+            if (dayEvents.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'text-center py-10 text-gray-400 flex flex-col items-center';
+                empty.innerHTML = `
+                    <svg class="w-16 h-16 mb-4 text-gray-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                    <p>이 날 등록된 일정이 없습니다.</p>
+                    <button onclick="openModal()" class="mt-4 text-blue-600 hover:underline text-sm">일정 추가하기</button>
+                `;
+                container.appendChild(empty);
+                return container;
+            }
+
+            const list = document.createElement('div');
+            list.className = 'space-y-4';
+
+            dayEvents.forEach(ev => {
+                const item = document.createElement('div');
+                item.className = `flex items-center gap-4 p-4 rounded-xl border ${ev.isHoliday ? 'bg-red-50 border-red-100' : (ev.completed ? 'bg-gray-50 border-gray-200' : 'bg-blue-50 border-blue-100')}`;
+                
+                item.innerHTML = `
+                    <div class="flex-shrink-0">
+                        <input type="checkbox" ${ev.completed ? 'checked' : ''} onchange="toggleComplete(${ev.id})" class="w-6 h-6 rounded text-blue-600 focus:ring-blue-500 cursor-pointer ${ev.isHoliday ? 'hidden' : ''}">
+                        ${ev.isHoliday ? '<span class="w-6 h-6 flex items-center justify-center text-red-500 font-bold">휴</span>' : ''}
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <p class="text-lg font-bold ${ev.completed ? 'completed-text' : (ev.isHoliday ? 'text-red-700' : 'text-gray-900')} truncate">${ev.title}</p>
+                        ${ev.start !== ev.end ? `<p class="text-sm text-gray-500 mt-1">${ev.start} ~ ${ev.end}</p>` : ''}
+                    </div>
+                    <button onclick="deleteEvent(${ev.id})" class="p-2 text-gray-400 hover:text-red-500 transition rounded-full hover:bg-white">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    </button>
+                `;
+                list.appendChild(item);
+            });
+
+            container.appendChild(list);
+            return container;
+        }
+
+        // --- Sidebar (Details) ---
+        function renderSidebar() {
+            const dateStr = formatDateToString(state.selectedDate);
+            const title = document.getElementById('sidebar-date');
+            title.textContent = `${state.selectedDate.getMonth() + 1}월 ${state.selectedDate.getDate()}일 (${daysOfWeek[state.selectedDate.getDay()]})`;
+
+            const container = document.getElementById('sidebar-events');
+            container.innerHTML = '';
+
+            const dayEvents = state.events.filter(e => isDateInEventRange(dateStr, e.start, e.end));
+
+            if (dayEvents.length === 0) {
+                container.innerHTML = `<p class="text-sm text-gray-400 text-center mt-10">일정이 없습니다.</p>`;
+                return;
+            }
+
+            dayEvents.forEach(ev => {
+                const el = document.createElement('div');
+                el.className = `p-3 rounded-lg border flex items-start gap-3 ${ev.isHoliday ? 'bg-red-50 border-red-100' : (ev.completed ? 'bg-gray-50 border-gray-200' : 'bg-white border-gray-200 shadow-sm')}`;
+                
+                el.innerHTML = `
+                    <input type="checkbox" ${ev.completed ? 'checked' : ''} onchange="toggleComplete(${ev.id})" class="mt-1 w-4 h-4 rounded text-blue-600 cursor-pointer ${ev.isHoliday ? 'hidden' : ''}">
+                    ${ev.isHoliday ? '<span class="text-xs font-bold text-red-500 bg-red-100 px-1.5 py-0.5 rounded mt-0.5">휴일</span>' : ''}
+                    <div class="flex-1 min-w-0">
+                        <p class="text-sm font-medium ${ev.completed ? 'completed-text' : (ev.isHoliday ? 'text-red-700' : 'text-gray-800')}">${ev.title}</p>
+                        ${ev.start !== ev.end ? `<p class="text-[10px] text-gray-500 mt-1">${ev.start} ~ ${ev.end}</p>` : ''}
+                    </div>
+                    <button onclick="deleteEvent(${ev.id})" class="text-gray-400 hover:text-red-500 ml-1">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                `;
+                container.appendChild(el);
+            });
+        }
+
+        // --- Event Actions ---
+        function toggleComplete(id) {
+            const event = state.events.find(e => e.id === id);
+            if (event) {
+                event.completed = !event.completed;
+                saveToLocalStorage();
+                render(); // Re-render to update styles
+            }
+        }
+
+        function deleteEvent(id) {
+            if(confirm('이 일정을 삭제하시겠습니까?')) {
+                state.events = state.events.filter(e => e.id !== id);
+                saveToLocalStorage();
+                render();
+            }
+        }
+
+        // --- Modal ---
+        function openModal() {
+            const selectedStr = formatDateToString(state.selectedDate);
+            document.getElementById('event-start').value = selectedStr;
+            document.getElementById('event-end').value = selectedStr;
+            document.getElementById('event-title').value = '';
+            document.getElementById('event-holiday').checked = false;
+            
+            document.getElementById('event-modal').classList.remove('hidden');
+            document.getElementById('event-modal').classList.add('flex');
+            document.getElementById('event-title').focus();
+        }
+
+        function closeModal() {
+            document.getElementById('event-modal').classList.add('hidden');
+            document.getElementById('event-modal').classList.remove('flex');
+        }
+
+        function saveEvent() {
+            const title = document.getElementById('event-title').value.trim();
+            const start = document.getElementById('event-start').value;
+            const end = document.getElementById('event-end').value;
+            const isHoliday = document.getElementById('event-holiday').checked;
+
+            if (!title) {
+                alert('일정 제목을 입력해주세요.');
+                return;
+            }
+            if (!start || !end) {
+                alert('날짜를 올바르게 선택해주세요.');
+                return;
+            }
+            if (start > end) {
+                alert('종료일이 시작일보다 빠를 수 없습니다.');
+                return;
+            }
+
+            const newEvent = {
+                id: Date.now(),
+                title,
+                start,
+                end,
+                isHoliday,
+                completed: false
+            };
+
+            state.events.push(newEvent);
+            saveToLocalStorage();
+            closeModal();
+            
+            // Move calendar to the start date of the new event
+            state.currentDate = new Date(start);
+            state.selectedDate = new Date(start);
+            
+            render();
+        }
+
+        // Start Application
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
